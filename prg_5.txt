@@ -1,0 +1,33 @@
+import pandas as pd
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import r2_score
+
+
+X, y = load_diabetes(return_X_y=True, as_frame=True)
+
+
+def vif(X):
+    return pd.Series({c: 1 / (1 - LinearRegression().fit(X.drop(columns=c), X[c])
+                              .score(X.drop(columns=c), X[c])) for c in X})
+
+
+def score(X):
+    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=42)
+    return r2_score(yte, LinearRegression().fit(Xtr, ytr).predict(Xte))
+
+print("VIF before:\n", vif(X).round(2))
+print("\nMulticollinear features (VIF > 5):", list(vif(X)[vif(X) > 5].index))
+
+
+X2 = X.copy()
+while vif(X2).max() > 5:
+    worst = vif(X2).idxmax()
+    print("Dropping:", worst)
+    X2 = X2.drop(columns=worst)
+
+print("\nVIF after:\n", vif(X2).round(2))
+
+print("\nR2 before:", round(score(X), 4))
+print("R2 after :", round(score(X2), 4))

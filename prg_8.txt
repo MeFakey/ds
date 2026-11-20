@@ -1,0 +1,31 @@
+import pandas as pd, matplotlib.pyplot as plt
+
+
+data = pd.Series([20,25,30,28,35,40,38,45,50,48,55,60,
+                  40,45,50,48,55,60,58,65,70,68,75,80],
+                 index=pd.date_range("2024-01-01", periods=24, freq="MS"))
+
+
+trend = data.rolling(12).mean().rolling(2).mean().shift(-6)
+seasonal = (data - trend).groupby(data.index.month).transform("mean")
+seasonal -= seasonal.mean()
+resid = data - trend - seasonal
+
+pd.DataFrame({"Original": data, "Trend": trend,
+              "Seasonal": seasonal, "Residual": resid}).plot(subplots=True, figsize=(8, 8))
+plt.show()
+
+
+data.plot(label="Original")
+data.rolling(3).mean().plot(label="MA (3)")
+data.rolling(12).mean().plot(label="MA (12)")
+plt.legend(); plt.title("Moving Averages"); plt.show()
+
+acf = [data.autocorr(lag) for lag in range(13)]
+plt.bar(range(13), acf)
+plt.xlabel("Lag"); plt.ylabel("ACF"); plt.title("Autocorrelation"); plt.show()
+
+
+print("Seasonal effect per month:\n", seasonal.head(12).round(2).to_string())
+print("\nHighest month:", seasonal.idxmax().strftime("%B"),
+      "| Lowest month:", seasonal.idxmin().strftime("%B"))

@@ -1,0 +1,23 @@
+import seaborn as sns, matplotlib.pyplot as plt
+from sklearn.datasets import load_iris
+
+
+df = load_iris(as_frame=True).frame.drop(columns="target")
+df.columns = ["sepal_length", "sepal_width", "petal_length", "petal_width"]
+
+
+print("Mean:\n", df.mean(), "\n\nMedian:\n", df.median(), "\n\nMode:\n", df.mode().iloc[0])
+df.hist(figsize=(10, 6)); plt.show()
+df.plot(kind="box", figsize=(8, 5)); plt.show()
+
+
+print("\n", df.agg(["skew", "kurt"]).T.round(2))
+
+
+sns.scatterplot(data=df, x="sepal_length", y="petal_length"); plt.show()
+sns.heatmap(df.corr(), annot=True, cmap="coolwarm"); plt.show()
+sns.pairplot(df); plt.show()
+
+
+print("\nPearson:\n", df.corr().round(2))
+print("\nSpearman:\n", df.corr(method="spearman").round(2))

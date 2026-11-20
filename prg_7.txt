@@ -1,0 +1,40 @@
+import pandas as pd, matplotlib.pyplot as plt
+from sklearn.datasets import load_diabetes
+from sklearn.ensemble import IsolationForest
+
+
+df = load_diabetes(as_frame=True).data
+
+
+z = (df - df.mean()) / df.std()
+out_z = (z.abs() > 3).any(axis=1)
+
+Q1, Q3 = df.quantile(0.25), df.quantile(0.75)
+IQR = Q3 - Q1
+out_iqr = ((df < Q1 - 1.5 * IQR) | (df > Q3 + 1.5 * IQR)).any(axis=1)
+
+print("Z-score anomalies:", out_z.sum())
+print("IQR anomalies    :", out_iqr.sum())
+
+df.boxplot(figsize=(10, 5))
+plt.title("Box plot (dots outside whiskers = anomalies)")
+plt.show()
+
+
+clean = df[~out_iqr]
+print("\nRows:", len(df), "->", len(clean))
+print(pd.concat([df.describe().T[["mean", "std", "min", "max"]],
+                 clean.describe().T[["mean", "std", "min", "max"]]],
+                axis=1, keys=["Original", "Cleaned"]).round(3))
+
+df["s6"].hist(alpha=0.5, label="Original")
+clean["s6"].hist(alpha=0.5, label="Cleaned")
+plt.title("Distribution of s6"); plt.legend(); plt.show()
+
+
+out_if = IsolationForest(contamination=0.05, random_state=42).fit_predict(df) == -1
+print("\nIsolation Forest anomalies:", out_if.sum())
+
+plt.scatter(df["bmi"], df["s5"], c=out_if, cmap="coolwarm")
+plt.xlabel("bmi"); plt.ylabel("s5"); plt.title("Isolation Forest (red = anomaly)")
+plt.show()

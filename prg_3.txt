@@ -1,0 +1,44 @@
+import numpy as np, pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+
+
+rng = np.random.default_rng(42)
+n = 1000
+X = pd.DataFrame({"age": rng.integers(18, 70, n),
+                  "city": rng.choice(["Delhi", "Mumbai", "Bengaluru", "Chennai", "Pune"], n),
+                  "education": rng.choice(["School", "Graduate", "Masters", "PhD"], n),
+                  "gender": rng.choice(["M", "F"], n)})
+z = (X["city"].map({"Delhi": .1, "Mumbai": .5, "Bengaluru": .8, "Chennai": .3, "Pune": .6}) * 3
+     + X["education"].map({"School": 0, "Graduate": 1, "Masters": 2, "PhD": 3}) * .6 - 3)
+y = pd.Series(rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+
+cats = ["city", "education", "gender"]
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=42)
+
+
+def onehot(tr, te):
+    a = pd.get_dummies(tr, dtype=int)
+    return a, pd.get_dummies(te, dtype=int).reindex(columns=a.columns, fill_value=0)
+
+def label(tr, te):
+    a, b = tr.copy(), te.copy()
+    for c in cats:
+        codes = {v: i for i, v in enumerate(sorted(tr[c].unique()))}
+        a[c], b[c] = tr[c].map(codes), te[c].map(codes)
+    return a, b
+
+def target(tr, te):
+    a, b = tr.copy(), te.copy()
+    for c in cats:
+        m = ytr.groupby(tr[c]).mean()          
+        a[c], b[c] = tr[c].map(m), te[c].map(m)
+    return a, b
+
+
+print("Original memory (KB):", round(Xtr.memory_usage(deep=True).sum() / 1024, 1))
+for name, f in {"One-Hot": onehot, "Label": label, "Target": target}.items():
+    a, b = f(Xtr, Xte)
+    acc = LogisticRegression(max_iter=1000).fit(a, ytr).score(b, yte)
+    print(f"\n=== {name} === columns: {a.shape[1]} | memory: {a.memory_usage(deep=True).sum()/1024:.1f} KB | accuracy: {acc:.3f}")
+    print(a.head(3))

@@ -1,0 +1,41 @@
+import numpy as np, pandas as pd, matplotlib.pyplot as plt
+from sklearn.impute import KNNImputer
+
+
+rng = np.random.default_rng(42)
+age = rng.integers(22, 60, 200)
+exp = np.clip(age - 22 - rng.integers(0, 5, 200), 0, None)
+true = pd.DataFrame({"age": age, "experience": exp,
+                     "salary": 20000 + 3000 * exp + rng.normal(0, 5000, 200)}).astype(float)
+true.loc[:4, "salary"] *= 4                      
+df = true.copy()
+df.loc[rng.choice(200, 20, replace=False), "age"] = np.nan
+df.loc[rng.choice(200, 20, replace=False), "salary"] = np.nan
+
+
+print("Missing values:\n", df.isnull().sum())
+
+
+imp = {"Mean": df.fillna(df.mean()), "Median": df.fillna(df.median()),
+       "Mode": df.fillna(df.mode().iloc[0]),
+       "KNN": pd.DataFrame(KNNImputer(n_neighbors=5).fit_transform(df), columns=df.columns)}
+for name, d in imp.items():
+    print(f"\n{name} imputation (first rows):\n", d.head(3).round(1))
+    print("Avg error on filled cells:", (d - true).abs()[df.isna()].mean().dropna().round(1).to_dict())
+
+
+k = imp["KNN"]
+k.plot(kind="box", subplots=True, figsize=(10, 4)); plt.show()
+plt.scatter(k["experience"], k["salary"]); plt.xlabel("experience"); plt.ylabel("salary"); plt.show()
+
+
+Q1, Q3 = k.quantile(0.25), k.quantile(0.75)
+IQR = Q3 - Q1
+out = (k < Q1 - 1.5 * IQR) | (k > Q3 + 1.5 * IQR)
+print("\nOutliers per column:\n", out.sum())
+clean = k[~out.any(axis=1)]
+
+
+print("\nRows:", len(k), "->", len(clean))
+print(pd.concat([k.describe().T[["mean", "std", "max"]], clean.describe().T[["mean", "std", "max"]]],
+                axis=1, keys=["Before", "After"]).round(1))
