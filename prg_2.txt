@@ -1,30 +1,49 @@
-import numpy as np, pandas as pd, matplotlib.pyplot as plt
-from sklearn.preprocessing import MinMaxScaler, StandardScaler, PowerTransformer, FunctionTransformer
+import numpy as np
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import MinMaxScaler, StandardScaler, PowerTransformer
 from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import r2_score, mean_squared_error
 
+# Load dataset (or use: df = pd.read_csv("file.csv").select_dtypes("number").dropna())
+df = sns.load_dataset("mpg")[["horsepower", "weight", "mpg"]].dropna()
+X = df.iloc[:, :-1]   # features (all columns except last)
+y = df.iloc[:, -1]    # target (last column)
 
-rng = np.random.default_rng(42)
-X = pd.DataFrame({"income": rng.lognormal(10, 0.8, 1000), "age": rng.integers(20, 60, 1000)})
-y = 5 * np.log(X["income"]) + 0.1 * X["age"] + rng.normal(0, 1, 1000)
+# a) Normalization and Standardization
+X_norm = pd.DataFrame(MinMaxScaler().fit_transform(X), columns=X.columns)
+X_std  = pd.DataFrame(StandardScaler().fit_transform(X), columns=X.columns)
 
-T = {"Original": FunctionTransformer(), "Normalization": MinMaxScaler(),
-     "Standardization": StandardScaler(), "Log": FunctionTransformer(np.log1p),
-     "Power": PowerTransformer()}
+print("Normalization (first 3 rows):\n", X_norm.head(3).round(3))
+print("\nStandardization (first 3 rows):\n", X_std.head(3).round(3))
 
+# b) Transformations for skewed data (Log and Power)
+X_log   = np.log1p(X)
+X_power = pd.DataFrame(PowerTransformer().fit_transform(X), columns=X.columns)
 
-for name in ["Normalization", "Standardization"]:
-    print(name, "\n", pd.DataFrame(T[name].fit_transform(X), columns=X.columns).head(3).round(3))
+methods = {
+    "Original": X,
+    "Normalization": X_norm,
+    "Standardization": X_std,
+    "Log": X_log,
+    "Power": X_power
+}
 
+# c) Visualize distributions using histograms
+for name, data in methods.items():
+    data.iloc[:, 0].plot(kind="hist", bins=20, title=name)
+    plt.show()
 
-Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=42)
-res = []
-fig, ax = plt.subplots(1, 5, figsize=(15, 3))
-for a, (name, t) in zip(ax, T.items()):
-    tr, te = np.asarray(t.fit_transform(Xtr)), np.asarray(t.transform(Xte))
-    p = LinearRegression().fit(tr, ytr).predict(te)
-    a.hist(tr[:, 0], bins=30); a.set_title(name)
-    res.append([name, pd.Series(tr[:, 0]).skew(), r2_score(yte, p), mean_squared_error(yte, p) ** .5])
-plt.tight_layout(); plt.show()
-print(pd.DataFrame(res, columns=["Transform", "Skew(income)", "R2", "RMSE"]).round(3))
+# d) Compare skewness and Linear Regression performance
+print("\nComparison (Skewness, R2, RMSE):")
+for name, data in methods.items():
+    X_train, X_test, y_train, y_test = train_test_split(data, y, test_size=0.2, random_state=42)
+    model = LinearRegression().fit(X_train, y_train)
+    y_pred = model.predict(X_test)
+
+    skew = data.iloc[:, 0].skew()
+    r2   = r2_score(y_test, y_pred)
+    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+    print(f"{name:15} | Skew: {skew:6.2f} | R2: {r2:.3f} | RMSE: {rmse:.3f}")
