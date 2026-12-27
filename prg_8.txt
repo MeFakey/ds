@@ -1,31 +1,31 @@
-import pandas as pd, matplotlib.pyplot as plt
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
+from statsmodels.tsa.seasonal import seasonal_decompose
+from statsmodels.graphics.tsaplots import plot_acf
 
+# Load dataset (or use: df = pd.read_csv("file.csv", parse_dates=[0], index_col=0); data = df.iloc[:, 0])
+df = sns.load_dataset("flights")
+data = pd.Series(df["passengers"].values, index=pd.date_range("1949-01", periods=len(df), freq="MS"))
 
-data = pd.Series([20,25,30,28,35,40,38,45,50,48,55,60,
-                  40,45,50,48,55,60,58,65,70,68,75,80],
-                 index=pd.date_range("2024-01-01", periods=24, freq="MS"))
-
-
-trend = data.rolling(12).mean().rolling(2).mean().shift(-6)
-seasonal = (data - trend).groupby(data.index.month).transform("mean")
-seasonal -= seasonal.mean()
-resid = data - trend - seasonal
-
-pd.DataFrame({"Original": data, "Trend": trend,
-              "Seasonal": seasonal, "Residual": resid}).plot(subplots=True, figsize=(8, 8))
+# a) Time series decomposition (Trend, Seasonal, Residual)
+result = seasonal_decompose(data, model="additive", period=12)
+result.plot()
 plt.show()
 
-
+# b) Moving averages and Autocorrelation (ACF)
 data.plot(label="Original")
 data.rolling(3).mean().plot(label="MA (3)")
 data.rolling(12).mean().plot(label="MA (12)")
-plt.legend(); plt.title("Moving Averages"); plt.show()
+plt.title("Moving Averages")
+plt.legend()
+plt.show()
 
-acf = [data.autocorr(lag) for lag in range(13)]
-plt.bar(range(13), acf)
-plt.xlabel("Lag"); plt.ylabel("ACF"); plt.title("Autocorrelation"); plt.show()
+plot_acf(data, lags=12)
+plt.show()
 
-
-print("Seasonal effect per month:\n", seasonal.head(12).round(2).to_string())
-print("\nHighest month:", seasonal.idxmax().strftime("%B"),
-      "| Lowest month:", seasonal.idxmin().strftime("%B"))
+# c) Seasonal pattern by month
+seasonal = result.seasonal.head(12)
+print("Seasonal effect per month:\n", seasonal.round(2))
+print("\nHighest month:", seasonal.idxmax().strftime("%B"))
+print("Lowest month :", seasonal.idxmin().strftime("%B"))
