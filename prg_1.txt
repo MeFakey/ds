@@ -1,41 +1,47 @@
-import numpy as np, pandas as pd, matplotlib.pyplot as plt
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
 from sklearn.impute import KNNImputer
 
+# Load dataset (or use: df = pd.read_csv("file.csv").select_dtypes("number"))
+df = sns.load_dataset("titanic")[["pclass", "age", "fare"]]
 
-rng = np.random.default_rng(42)
-age = rng.integers(22, 60, 200)
-exp = np.clip(age - 22 - rng.integers(0, 5, 200), 0, None)
-true = pd.DataFrame({"age": age, "experience": exp,
-                     "salary": 20000 + 3000 * exp + rng.normal(0, 5000, 200)}).astype(float)
-true.loc[:4, "salary"] *= 4                      
-df = true.copy()
-df.loc[rng.choice(200, 20, replace=False), "age"] = np.nan
-df.loc[rng.choice(200, 20, replace=False), "salary"] = np.nan
-
-
+# a) Check missing values
 print("Missing values:\n", df.isnull().sum())
 
+# b) Impute missing values (Mean, Median, Mode, KNN)
+df_mean   = df.fillna(df.mean())
+df_median = df.fillna(df.median())
+df_mode   = df.fillna(df.mode().iloc[0])
+df_knn    = pd.DataFrame(KNNImputer(n_neighbors=5).fit_transform(df), columns=df.columns)
 
-imp = {"Mean": df.fillna(df.mean()), "Median": df.fillna(df.median()),
-       "Mode": df.fillna(df.mode().iloc[0]),
-       "KNN": pd.DataFrame(KNNImputer(n_neighbors=5).fit_transform(df), columns=df.columns)}
-for name, d in imp.items():
-    print(f"\n{name} imputation (first rows):\n", d.head(3).round(1))
-    print("Avg error on filled cells:", (d - true).abs()[df.isna()].mean().dropna().round(1).to_dict())
+# c) Compare imputation methods
+methods = {"Original": df, "Mean": df_mean, "Median": df_median, "Mode": df_mode, "KNN": df_knn}
+for name, data in methods.items():
+    print(f"\n{name}:")
+    print(data.describe().loc[["count", "mean", "std"]].round(2))
 
+# d) Visualize outliers (Box plot and Scatter plot)
+df_knn.plot(kind="box", subplots=True, figsize=(10, 4))
+plt.show()
 
-k = imp["KNN"]
-k.plot(kind="box", subplots=True, figsize=(10, 4)); plt.show()
-plt.scatter(k["experience"], k["salary"]); plt.xlabel("experience"); plt.ylabel("salary"); plt.show()
+plt.scatter(df_knn["age"], df_knn["fare"])
+plt.xlabel("Age")
+plt.ylabel("Fare")
+plt.title("Age vs Fare")
+plt.show()
 
-
-Q1, Q3 = k.quantile(0.25), k.quantile(0.75)
+# e) Detect and remove outliers using IQR
+Q1 = df_knn.quantile(0.25)
+Q3 = df_knn.quantile(0.75)
 IQR = Q3 - Q1
-out = (k < Q1 - 1.5 * IQR) | (k > Q3 + 1.5 * IQR)
-print("\nOutliers per column:\n", out.sum())
-clean = k[~out.any(axis=1)]
 
+outliers = (df_knn < Q1 - 1.5 * IQR) | (df_knn > Q3 + 1.5 * IQR)
+print("\nOutliers per column:\n", outliers.sum())
 
-print("\nRows:", len(k), "->", len(clean))
-print(pd.concat([k.describe().T[["mean", "std", "max"]], clean.describe().T[["mean", "std", "max"]]],
-                axis=1, keys=["Before", "After"]).round(1))
+df_clean = df_knn[~outliers.any(axis=1)]
+
+# f) Compare before and after outlier removal
+print("\nRows before:", len(df_knn), "| Rows after:", len(df_clean))
+print("\nBefore outlier removal:\n", df_knn.describe().round(2))
+print("\nAfter outlier removal:\n", df_clean.describe().round(2))
