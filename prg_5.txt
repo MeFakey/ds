@@ -1,33 +1,41 @@
 import pandas as pd
 from sklearn.datasets import load_diabetes
-from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import r2_score
+from sklearn.linear_model import LinearRegression
 
+# Load dataset (or use: df = pd.read_csv("file.csv").select_dtypes("number").dropna())
+df = load_diabetes(as_frame=True).frame
+X = df.iloc[:, :-1]   # features (all columns except last)
+y = df.iloc[:, -1]    # target (last column)
 
-X, y = load_diabetes(return_X_y=True, as_frame=True)
+# Helper function to compute VIF = 1 / (1 - R2) for each feature
+def get_vif(data):
+    vif = {}
+    for col in data.columns:
+        other = data.drop(columns=col)
+        r2 = LinearRegression().fit(other, data[col]).score(other, data[col])
+        vif[col] = 1 / (1 - r2)
+    return pd.Series(vif)
 
+# a) Calculate VIF and identify multicollinear features (VIF > 5)
+vif_before = get_vif(X)
+print("VIF before:\n", vif_before.round(2))
+print("\nMulticollinear features (VIF > 5):", list(vif_before[vif_before > 5].index))
 
-def vif(X):
-    return pd.Series({c: 1 / (1 - LinearRegression().fit(X.drop(columns=c), X[c])
-                              .score(X.drop(columns=c), X[c])) for c in X})
-
-
-def score(X):
-    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=42)
-    return r2_score(yte, LinearRegression().fit(Xtr, ytr).predict(Xte))
-
-print("VIF before:\n", vif(X).round(2))
-print("\nMulticollinear features (VIF > 5):", list(vif(X)[vif(X) > 5].index))
-
-
-X2 = X.copy()
-while vif(X2).max() > 5:
-    worst = vif(X2).idxmax()
+# b) Drop highest-VIF feature one by one until all VIF <= 5
+X_clean = X.copy()
+while get_vif(X_clean).max() > 5:
+    worst = get_vif(X_clean).idxmax()
     print("Dropping:", worst)
-    X2 = X2.drop(columns=worst)
+    X_clean = X_clean.drop(columns=worst)
 
-print("\nVIF after:\n", vif(X2).round(2))
+print("\nVIF after:\n", get_vif(X_clean).round(2))
 
-print("\nR2 before:", round(score(X), 4))
-print("R2 after :", round(score(X2), 4))
+# c) Compare Linear Regression performance before and after
+methods = {"Before": X, "After": X_clean}
+print("\nModel performance (R2):")
+for name, data in methods.items():
+    X_train, X_test, y_train, y_test = train_test_split(data, y, test_size=0.2, random_state=42)
+    model = LinearRegression().fit(X_train, y_train)
+    r2 = model.score(X_test, y_test)
+    print(f"{name:8} | Features: {data.shape[1]} | R2: {r2:.4f}")
