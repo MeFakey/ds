@@ -1,44 +1,42 @@
-import numpy as np, pandas as pd
+import pandas as pd
+import seaborn as sns
+from sklearn.preprocessing import LabelEncoder
 from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
 
+# Load dataset (or use: df = pd.read_csv("file.csv").dropna())
+df = sns.load_dataset("titanic")[["age", "fare", "sex", "embarked", "who", "survived"]].dropna()
+X = df.iloc[:, :-1]   # features (all columns except last)
+y = df.iloc[:, -1]    # target (last column)
 
-rng = np.random.default_rng(42)
-n = 1000
-X = pd.DataFrame({"age": rng.integers(18, 70, n),
-                  "city": rng.choice(["Delhi", "Mumbai", "Bengaluru", "Chennai", "Pune"], n),
-                  "education": rng.choice(["School", "Graduate", "Masters", "PhD"], n),
-                  "gender": rng.choice(["M", "F"], n)})
-z = (X["city"].map({"Delhi": .1, "Mumbai": .5, "Bengaluru": .8, "Chennai": .3, "Pune": .6}) * 3
-     + X["education"].map({"School": 0, "Graduate": 1, "Masters": 2, "PhD": 3}) * .6 - 3)
-y = pd.Series(rng.random(n) < 1 / (1 + np.exp(-z))).astype(int)
+cat_cols = X.select_dtypes(exclude="number").columns
 
-cats = ["city", "education", "gender"]
-Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=42)
+# a) Apply One-Hot, Label, and Target encoding
+X_onehot = pd.get_dummies(X, columns=cat_cols, dtype=int)
 
+X_label = X.copy()
+for col in cat_cols:
+    X_label[col] = LabelEncoder().fit_transform(X[col])
 
-def onehot(tr, te):
-    a = pd.get_dummies(tr, dtype=int)
-    return a, pd.get_dummies(te, dtype=int).reindex(columns=a.columns, fill_value=0)
+X_target = X.copy()
+for col in cat_cols:
+    X_target[col] = X[col].map(y.groupby(X[col]).mean())
 
-def label(tr, te):
-    a, b = tr.copy(), te.copy()
-    for c in cats:
-        codes = {v: i for i, v in enumerate(sorted(tr[c].unique()))}
-        a[c], b[c] = tr[c].map(codes), te[c].map(codes)
-    return a, b
+methods = {
+    "One-Hot": X_onehot,
+    "Label": X_label,
+    "Target": X_target
+}
 
-def target(tr, te):
-    a, b = tr.copy(), te.copy()
-    for c in cats:
-        m = ytr.groupby(tr[c]).mean()          
-        a[c], b[c] = tr[c].map(m), te[c].map(m)
-    return a, b
+# b) & c) Compare encoded output, columns, memory usage, and accuracy
+print("Original -> Columns:", X.shape[1], "| Memory (KB):", round(X.memory_usage(deep=True).sum() / 1024, 2))
 
+for name, data in methods.items():
+    X_train, X_test, y_train, y_test = train_test_split(data, y, test_size=0.2, random_state=42)
+    model = LogisticRegression(max_iter=1000).fit(X_train, y_train)
+    acc = model.score(X_test, y_test)
+    mem = data.memory_usage(deep=True).sum() / 1024
 
-print("Original memory (KB):", round(Xtr.memory_usage(deep=True).sum() / 1024, 1))
-for name, f in {"One-Hot": onehot, "Label": label, "Target": target}.items():
-    a, b = f(Xtr, Xte)
-    acc = LogisticRegression(max_iter=1000).fit(a, ytr).score(b, yte)
-    print(f"\n=== {name} === columns: {a.shape[1]} | memory: {a.memory_usage(deep=True).sum()/1024:.1f} KB | accuracy: {acc:.3f}")
-    print(a.head(3))
+    print(f"\n--- {name} Encoding ---")
+    print(f"Columns: {data.shape[1]} | Memory: {mem:.2f} KB | Accuracy: {acc:.3f}")
+    print(data.head(3).round(3))
