@@ -1,40 +1,45 @@
-import pandas as pd, matplotlib.pyplot as plt
+import pandas as pd
+import matplotlib.pyplot as plt
 from sklearn.datasets import load_diabetes
 from sklearn.ensemble import IsolationForest
 
-
+# Load dataset (or use: df = pd.read_csv("file.csv").select_dtypes("number").dropna())
 df = load_diabetes(as_frame=True).data
 
+# a) Detect anomalies using Z-score and IQR + Box plot
+z_score = (df - df.mean()) / df.std()
+out_z = (z_score.abs() > 3).any(axis=1)
 
-z = (df - df.mean()) / df.std()
-out_z = (z.abs() > 3).any(axis=1)
-
-Q1, Q3 = df.quantile(0.25), df.quantile(0.75)
+Q1 = df.quantile(0.25)
+Q3 = df.quantile(0.75)
 IQR = Q3 - Q1
 out_iqr = ((df < Q1 - 1.5 * IQR) | (df > Q3 + 1.5 * IQR)).any(axis=1)
 
 print("Z-score anomalies:", out_z.sum())
 print("IQR anomalies    :", out_iqr.sum())
 
-df.boxplot(figsize=(10, 5))
-plt.title("Box plot (dots outside whiskers = anomalies)")
+df.plot(kind="box", figsize=(10, 5), title="Box Plot (Anomalies)")
 plt.show()
 
+# b) Remove IQR anomalies and compare before vs after
+df_clean = df[~out_iqr]
+print("\nRows before:", len(df), "| Rows after:", len(df_clean))
+print("\nBefore removing anomalies:\n", df.describe().round(3))
+print("\nAfter removing anomalies:\n", df_clean.describe().round(3))
 
-clean = df[~out_iqr]
-print("\nRows:", len(df), "->", len(clean))
-print(pd.concat([df.describe().T[["mean", "std", "min", "max"]],
-                 clean.describe().T[["mean", "std", "min", "max"]]],
-                axis=1, keys=["Original", "Cleaned"]).round(3))
+df.iloc[:, -1].plot(kind="hist", alpha=0.5, label="Original")
+df_clean.iloc[:, -1].plot(kind="hist", alpha=0.5, label="Cleaned")
+plt.title(f"Distribution of {df.columns[-1]} (Before vs After)")
+plt.legend()
+plt.show()
 
-df["s6"].hist(alpha=0.5, label="Original")
-clean["s6"].hist(alpha=0.5, label="Cleaned")
-plt.title("Distribution of s6"); plt.legend(); plt.show()
-
-
-out_if = IsolationForest(contamination=0.05, random_state=42).fit_predict(df) == -1
+# c) Isolation Forest anomaly detection
+model = IsolationForest(contamination=0.05, random_state=42)
+out_if = model.fit_predict(df) == -1
 print("\nIsolation Forest anomalies:", out_if.sum())
 
-plt.scatter(df["bmi"], df["s5"], c=out_if, cmap="coolwarm")
-plt.xlabel("bmi"); plt.ylabel("s5"); plt.title("Isolation Forest (red = anomaly)")
+plt.scatter(df.iloc[:, 0], df.iloc[:, -1], c=out_if, cmap="coolwarm")
+plt.xlabel(df.columns[0])
+plt.ylabel(df.columns[-1])
+plt.title("Isolation Forest (Red = Anomaly)")
 plt.show()
