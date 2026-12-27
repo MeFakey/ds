@@ -1,51 +1,43 @@
-import numpy as np, pandas as pd, matplotlib.pyplot as plt
+import pandas as pd
+import matplotlib.pyplot as plt
 from sklearn.datasets import make_classification
 from sklearn.model_selection import train_test_split
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.neighbors import NearestNeighbors
 from sklearn.metrics import classification_report
-from sklearn.utils import resample
+from imblearn.over_sampling import RandomOverSampler, SMOTE
+from imblearn.under_sampling import RandomUnderSampler
 
-
+# If imblearn is not installed in Jupyter, run once: !pip install imbalanced-learn
+# Load dataset (or use: df = pd.read_csv("file.csv").select_dtypes("number").dropna(); X, y = df.iloc[:, :-1], df.iloc[:, -1])
 X, y = make_classification(n_samples=1000, n_features=5, weights=[0.9, 0.1], random_state=42)
 
-
-print(pd.Series(y).value_counts())
-pd.Series(y).value_counts().plot(kind='bar', title="Original Class Distribution")
+# a) Check and plot original class distribution
+print("Original class counts:\n", pd.Series(y).value_counts())
+pd.Series(y).value_counts().plot(kind="bar", title="Original Class Distribution")
 plt.show()
 
+# Split data first (resample only training data)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
 
-Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
+# b) Apply Oversampling, Undersampling, and SMOTE
+X_over,  y_over  = RandomOverSampler(random_state=42).fit_resample(X_train, y_train)
+X_under, y_under = RandomUnderSampler(random_state=42).fit_resample(X_train, y_train)
+X_smote, y_smote = SMOTE(random_state=42).fit_resample(X_train, y_train)
 
+methods = {
+    "Original": (X_train, y_train),
+    "Oversampling": (X_over, y_over),
+    "Undersampling": (X_under, y_under),
+    "SMOTE": (X_smote, y_smote)
+}
 
-def over(X, y):                      
-    n = (y == 0).sum()
-    m = resample(X[y == 1], n_samples=n, random_state=42)
-    return np.vstack([X[y == 0], m]), np.r_[np.zeros(n, int), np.ones(n, int)]
-
-def under(X, y):                    
-    n = (y == 1).sum()
-    M = resample(X[y == 0], replace=False, n_samples=n, random_state=42)
-    return np.vstack([M, X[y == 1]]), np.r_[np.zeros(n, int), np.ones(n, int)]
-
-def smote(X, y, k=5):                
-    np.random.seed(42)
-    m = X[y == 1]
-    n = (y == 0).sum() - len(m)
-    nbr = NearestNeighbors(n_neighbors=k + 1).fit(m).kneighbors(m)[1][:, 1:]
-    i = np.random.randint(len(m), size=n)
-    j = nbr[i, np.random.randint(k, size=n)]
-    new = m[i] + np.random.rand(n, 1) * (m[j] - m[i])
-    return np.vstack([X, new]), np.r_[y, np.ones(n, int)]
-
-sets = {"Original": (Xtr, ytr), "Oversampling": over(Xtr, ytr),
-        "Undersampling": under(Xtr, ytr), "SMOTE": smote(Xtr, ytr)}
-
-
-for name, (a, b) in sets.items():
-    print(f"\n=== {name} ===")
-    print(pd.Series(b).value_counts().to_dict())
-    pd.Series(b).value_counts().sort_index().plot(kind='bar', title=name)
+# c) Train Decision Tree and compare on the same test set
+for name, (X_res, y_res) in methods.items():
+    print(f"\n--- {name} ---")
+    print("Class counts:", pd.Series(y_res).value_counts().to_dict())
+    pd.Series(y_res).value_counts().plot(kind="bar", title=name)
     plt.show()
-    pred = DecisionTreeClassifier(random_state=42).fit(a, b).predict(Xte)
-    print(classification_report(yte, pred, zero_division=0))
+
+    model = DecisionTreeClassifier(random_state=42).fit(X_res, y_res)
+    y_pred = model.predict(X_test)
+    print(classification_report(y_test, y_pred))
